@@ -72,3 +72,21 @@ Control Panel → Devices and Printers → Xbox 360 Controller → Game Controll
 
 
 Enjoy full compatibility with Xbox Cloud Gaming and PC titles!
+
+
+
+🧰 Developer Info
+
+Language: C# (.NET 8)
+
+HID Interface: HidSharp
+
+Virtual Gamepad: Nefarius.ViGEm.Client
+
+Compatible with: Windows 10/11
+
+Made by: Volanaro
+
+🏷️ License
+
+This project is open-source and free to use for personal or educational purposes.
