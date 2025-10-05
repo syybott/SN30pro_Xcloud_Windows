@@ -45,7 +45,7 @@ Go to the Devices tab and check the box next to
 “8BitDo SN30 Pro for Android” to hide it.
 
 Go to the Applications tab and click Add application.
-Select your SN30pro_Xcloud_Windows.exe file (the program you built).
+Select your SN30pro_Xcloud_Windows.exe
 
 Make sure “Enable device hiding” is checked at the top.
 
