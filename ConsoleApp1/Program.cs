@@ -200,19 +200,26 @@ internal static class Program
         controller.SetButtonState(Xbox360Button.Down, dpad is 3 or 4 or 5);
         controller.SetButtonState(Xbox360Button.Left, dpad is 5 or 6 or 7);
 
-        controller.SetAxisValue(Xbox360Axis.LeftThumbX, MapStick(buffer[5], false));
-        controller.SetAxisValue(Xbox360Axis.LeftThumbY, MapStick(buffer[7], true));
-        controller.SetAxisValue(Xbox360Axis.RightThumbX, MapStick(buffer[9], false));
-        controller.SetAxisValue(Xbox360Axis.RightThumbY, MapStick(buffer[11], true));
+        controller.SetAxisValue(Xbox360Axis.LeftThumbX, MapStick(buffer[4], buffer[5], false));
+        controller.SetAxisValue(Xbox360Axis.LeftThumbY, MapStick(buffer[6], buffer[7], true));
+        controller.SetAxisValue(Xbox360Axis.RightThumbX, MapStick(buffer[8], buffer[9], false));
+        controller.SetAxisValue(Xbox360Axis.RightThumbY, MapStick(buffer[10], buffer[11], true));
 
         controller.SetSliderValue(Xbox360Slider.LeftTrigger, buffer[13]);
         controller.SetSliderValue(Xbox360Slider.RightTrigger, buffer[12]);
         controller.SubmitReport();
     }
 
-    private static short MapStick(byte value, bool invert)
+    private static short MapStick(byte lowByte, byte highByte, bool invert)
     {
-        double mapped = ((value / 255.0) * 2 - 1) * 32767;
-        return (short)(invert ? -mapped : mapped);
+        int value = lowByte | (highByte << 8);
+        int mapped = value - 32768;
+
+        if (invert)
+        {
+            mapped = -mapped;
+        }
+
+        return (short)Math.Clamp(mapped, short.MinValue, short.MaxValue);
     }
 }
