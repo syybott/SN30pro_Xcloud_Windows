@@ -13,18 +13,34 @@ internal static class Program
     private const int ProductId = 0x2101;
     private const int MaximumControllers = 4;
     private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(1);
+    private static int _controllerCount;
 
-    private static async Task Main()
+    public static int ControllerCount => Volatile.Read(ref _controllerCount);
+
+    [STAThread]
+    private static void Main()
     {
-        using var shutdown = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, eventArgs) =>
-        {
-            eventArgs.Cancel = true;
-            shutdown.Cancel();
-        };
+        using var singleInstance = new Mutex(
+            initiallyOwned: true,
+            @"Local\SN30pro_Xcloud_Windows",
+            out bool createdNew);
 
+        if (!createdNew)
+        {
+            return;
+        }
+
+        AppLog.Initialize();
+        ApplicationConfiguration.Initialize();
+
+        using var applicationContext = new TrayApplicationContext();
+        Application.Run(applicationContext);
+    }
+
+    public static async Task RunAsync(CancellationToken shutdownToken)
+    {
         Console.WriteLine("SN30 Pro XCloud to Virtual Xbox 360 controller");
-        Console.WriteLine($"Monitoring for up to {MaximumControllers} controllers. Press Ctrl+C to exit.");
+        Console.WriteLine($"Monitoring for up to {MaximumControllers} controllers.");
 
         HidHideCliManager? hidHideManager = null;
         if (HidHideCliManager.TryCreate(out hidHideManager, out string hidHideDiagnostic))
@@ -33,7 +49,7 @@ internal static class Program
             string? applicationPath = Environment.ProcessPath;
             if (applicationPath is not null)
             {
-                await hidHideManager!.PrepareApplicationAsync(applicationPath, shutdown.Token);
+                await hidHideManager!.PrepareApplicationAsync(applicationPath, shutdownToken);
             }
         }
         else
@@ -43,7 +59,7 @@ internal static class Program
 
         using (hidHideManager)
         {
-            await RunManagerAsync(hidHideManager, shutdown.Token);
+            await RunManagerAsync(hidHideManager, shutdownToken);
         }
     }
 
@@ -68,6 +84,7 @@ internal static class Program
         finally
         {
             await Task.WhenAll(workers.Values.Select(worker => worker.StopAsync()));
+            Volatile.Write(ref _controllerCount, 0);
         }
     }
 
@@ -104,6 +121,8 @@ internal static class Program
             workers.Add(device.DevicePath, worker);
             worker.Start();
         }
+
+        Volatile.Write(ref _controllerCount, workers.Count);
     }
 
     private sealed class ControllerWorker
