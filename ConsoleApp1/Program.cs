@@ -195,10 +195,10 @@ internal static class Program
         controller.SetButtonState(Xbox360Button.RightThumb, (buttons2 & 0x40) != 0);
 
         byte dpad = buffer[3];
-        controller.SetButtonState(Xbox360Button.Up, dpad == 0);
-        controller.SetButtonState(Xbox360Button.Right, dpad == 2);
-        controller.SetButtonState(Xbox360Button.Down, dpad == 4);
-        controller.SetButtonState(Xbox360Button.Left, dpad == 6);
+        controller.SetButtonState(Xbox360Button.Up, dpad is 0 or 1 or 7);
+        controller.SetButtonState(Xbox360Button.Right, dpad is 1 or 2 or 3);
+        controller.SetButtonState(Xbox360Button.Down, dpad is 3 or 4 or 5);
+        controller.SetButtonState(Xbox360Button.Left, dpad is 5 or 6 or 7);
 
         controller.SetAxisValue(Xbox360Axis.LeftThumbX, MapStick(buffer[5], false));
         controller.SetAxisValue(Xbox360Axis.LeftThumbY, MapStick(buffer[7], true));
