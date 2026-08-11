@@ -1,108 +1,218 @@
-﻿using System;
-using System.Linq;
-using System.Threading.Tasks;
 using HidSharp;
 using Nefarius.ViGEm.Client;
+using Nefarius.ViGEm.Client.Targets;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
 
-namespace HidToViGEm
+namespace HidToViGEm;
+
+internal static class Program
 {
-    class Program
+    private const int VendorId = 0x2DC8;
+    private const int ProductId = 0x2101;
+    private const int MaximumControllers = 4;
+    private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(1);
+
+    private static async Task Main()
     {
-        static async Task Main()
+        using var shutdown = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, eventArgs) =>
         {
-            using var client = new ViGEmClient();
-            var controller = client.CreateXbox360Controller();
-            controller.Connect();
+            eventArgs.Cancel = true;
+            shutdown.Cancel();
+        };
 
-            Console.WriteLine(" Sn30pro XCloud to Virtual Xbox360 controller" +
-                " : Made by Volanaro Please use HidHide to Hide 8bitdo controller: " +
-                "Press Ctrl+C to exit.");
+        Console.WriteLine("SN30 Pro XCloud to Virtual Xbox 360 controller");
+        Console.WriteLine($"Monitoring for up to {MaximumControllers} controllers. Press Ctrl+C to exit.");
 
+        var workers = new Dictionary<string, ControllerWorker>(StringComparer.OrdinalIgnoreCase);
 
-
-
-            var deviceList = DeviceList.Local;
-            var hidDevice = deviceList.GetHidDevices()
-                .FirstOrDefault(d => d.VendorID == 0x2DC8 && d.ProductID == 0x2101);
-
-            if (hidDevice == null)
+        try
+        {
+            while (!shutdown.IsCancellationRequested)
             {
-                Console.WriteLine("HID device not found!");
-                return;
+                await ReconcileControllersAsync(workers, shutdown.Token);
+                await Task.Delay(ScanInterval, shutdown.Token);
+            }
+        }
+        catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+        {
+            // Normal Ctrl+C shutdown.
+        }
+        finally
+        {
+            await Task.WhenAll(workers.Values.Select(worker => worker.StopAsync()));
+        }
+    }
+
+    private static async Task ReconcileControllersAsync(
+        Dictionary<string, ControllerWorker> workers,
+        CancellationToken shutdownToken)
+    {
+        var devices = DeviceList.Local.GetHidDevices(VendorId, ProductId)
+            .GroupBy(device => device.DevicePath, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(MaximumControllers)
+            .ToDictionary(device => device.DevicePath, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var existing in workers.ToArray())
+        {
+            if (!devices.ContainsKey(existing.Key) || existing.Value.IsCompleted)
+            {
+                workers.Remove(existing.Key);
+                await existing.Value.StopAsync();
+            }
+        }
+
+        foreach (var device in devices.Values)
+        {
+            if (workers.ContainsKey(device.DevicePath))
+            {
+                continue;
             }
 
-            using var stream = hidDevice.Open();
-            var buffer = new byte[hidDevice.GetMaxInputReportLength()];
+            int displayNumber = Enumerable.Range(1, MaximumControllers)
+                .First(number => workers.Values.All(worker => worker.DisplayNumber != number));
+            var worker = new ControllerWorker(device, displayNumber, shutdownToken);
+            workers.Add(device.DevicePath, worker);
+            worker.Start();
+        }
+    }
 
-            while (true)
+    private sealed class ControllerWorker
+    {
+        private readonly HidDevice _device;
+        private readonly int _displayNumber;
+        private readonly CancellationTokenSource _stop;
+        private Task _runTask = Task.CompletedTask;
+
+        public ControllerWorker(HidDevice device, int displayNumber, CancellationToken shutdownToken)
+        {
+            _device = device;
+            _displayNumber = displayNumber;
+            _stop = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+        }
+
+        public bool IsCompleted => _runTask.IsCompleted;
+        public int DisplayNumber => _displayNumber;
+
+        public void Start()
+        {
+            _runTask = RunAsync(_stop.Token);
+        }
+
+        public void Stop()
+        {
+            _stop.Cancel();
+        }
+
+        public async Task StopAsync()
+        {
+            Stop();
+
+            try
             {
-                int bytesRead = 0;
+                await _runTask;
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+            {
+                // Normal worker shutdown.
+            }
+            finally
+            {
+                _stop.Dispose();
+            }
+        }
+
+        private async Task RunAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                using var stream = _device.Open();
+                using var client = new ViGEmClient();
+                var controller = client.CreateXbox360Controller();
+                controller.Connect();
+
+                Console.WriteLine($"Controller {_displayNumber} connected: {_device.DevicePath}");
+
                 try
                 {
-                    // non-blocking read with minimal timeout
-                    bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length);
+                    var buffer = new byte[_device.GetMaxInputReportLength()];
+
+                    while (!cancellationToken.IsCancellationRequested)
+                    {
+                        int bytesRead;
+
+                        try
+                        {
+                            bytesRead = await stream.ReadAsync(buffer, cancellationToken);
+                        }
+                        catch (TimeoutException)
+                        {
+                            continue;
+                        }
+
+                        if (bytesRead < 14)
+                        {
+                            continue;
+                        }
+
+                        ApplyReport(controller, buffer);
+                    }
                 }
-                catch (TimeoutException)
+                finally
                 {
-                    continue;
+                    controller.Disconnect();
+                    Console.WriteLine($"Controller {_displayNumber} disconnected.");
                 }
-
-                if (bytesRead <= 0) continue;
-
-                byte buttons1 = buffer[1];
-                byte buttons2 = buffer[2];
-
-                // --- BUTTONS ---
-                controller.SetButtonState(Xbox360Button.A, (buttons1 & 0x01) != 0);
-                controller.SetButtonState(Xbox360Button.B, (buttons1 & 0x02) != 0);
-                controller.SetButtonState(Xbox360Button.X, (buttons1 & 0x08) != 0);
-                controller.SetButtonState(Xbox360Button.Y, (buttons1 & 0x10) != 0);
-                controller.SetButtonState(Xbox360Button.LeftShoulder, (buttons1 & 0x40) != 0);
-                controller.SetButtonState(Xbox360Button.RightShoulder, (buttons1 & 0x80) != 0);
-
-                controller.SetButtonState(Xbox360Button.Start, (buttons2 & 0x08) != 0);
-                controller.SetButtonState(Xbox360Button.Back, (buttons2 & 0x04) != 0);
-                controller.SetButtonState(Xbox360Button.Guide, (buttons2 & 0x10) != 0);
-
-                controller.SetButtonState(Xbox360Button.LeftThumb, (buttons2 & 0x20) != 0);
-                controller.SetButtonState(Xbox360Button.RightThumb, (buttons2 & 0x40) != 0);
-
-                // --- D-PAD ---
-                byte dpad = buffer[3];
-                controller.SetButtonState(Xbox360Button.Up, dpad == 0);
-                controller.SetButtonState(Xbox360Button.Right, dpad == 2);
-                controller.SetButtonState(Xbox360Button.Down, dpad == 4);
-                controller.SetButtonState(Xbox360Button.Left, dpad == 6);
-
-                // --- LEFT STICK ---
-                controller.SetAxisValue(Xbox360Axis.LeftThumbX, MapStick(buffer[4], buffer[5], buffer[6], buffer[7], "X"));
-                controller.SetAxisValue(Xbox360Axis.LeftThumbY, MapStick(buffer[4], buffer[5], buffer[6], buffer[7], "Y"));
-
-                // --- RIGHT STICK ---
-                controller.SetAxisValue(Xbox360Axis.RightThumbX, MapStick(buffer[8], buffer[9], buffer[10], buffer[11], "X"));
-                controller.SetAxisValue(Xbox360Axis.RightThumbY, MapStick(buffer[8], buffer[9], buffer[10], buffer[11], "Y"));
-
-                // --- TRIGGERS ---
-                controller.SetSliderValue(Xbox360Slider.LeftTrigger, buffer[13]);
-                controller.SetSliderValue(Xbox360Slider.RightTrigger, buffer[12]);
-
-                controller.SubmitReport();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Normal removal or application shutdown.
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"Controller {_displayNumber} stopped: {exception.Message}");
             }
         }
+    }
 
-        static short MapStick(byte b4, byte b5, byte b6, byte b7, string axis)
-        {
-            if (axis == "X")
-            {
-                double x = ((b5 / 255.0) * 2 - 1) * 32767;
-                return (short)x;
-            }
-            else
-            {
-                double y = -(((b7 / 255.0) * 2 - 1) * 32767);
-                return (short)y;
-            }
-        }
+    private static void ApplyReport(IXbox360Controller controller, byte[] buffer)
+    {
+        byte buttons1 = buffer[1];
+        byte buttons2 = buffer[2];
+
+        controller.SetButtonState(Xbox360Button.A, (buttons1 & 0x01) != 0);
+        controller.SetButtonState(Xbox360Button.B, (buttons1 & 0x02) != 0);
+        controller.SetButtonState(Xbox360Button.X, (buttons1 & 0x08) != 0);
+        controller.SetButtonState(Xbox360Button.Y, (buttons1 & 0x10) != 0);
+        controller.SetButtonState(Xbox360Button.LeftShoulder, (buttons1 & 0x40) != 0);
+        controller.SetButtonState(Xbox360Button.RightShoulder, (buttons1 & 0x80) != 0);
+
+        controller.SetButtonState(Xbox360Button.Start, (buttons2 & 0x08) != 0);
+        controller.SetButtonState(Xbox360Button.Back, (buttons2 & 0x04) != 0);
+        controller.SetButtonState(Xbox360Button.Guide, (buttons2 & 0x10) != 0);
+        controller.SetButtonState(Xbox360Button.LeftThumb, (buttons2 & 0x20) != 0);
+        controller.SetButtonState(Xbox360Button.RightThumb, (buttons2 & 0x40) != 0);
+
+        byte dpad = buffer[3];
+        controller.SetButtonState(Xbox360Button.Up, dpad == 0);
+        controller.SetButtonState(Xbox360Button.Right, dpad == 2);
+        controller.SetButtonState(Xbox360Button.Down, dpad == 4);
+        controller.SetButtonState(Xbox360Button.Left, dpad == 6);
+
+        controller.SetAxisValue(Xbox360Axis.LeftThumbX, MapStick(buffer[5], false));
+        controller.SetAxisValue(Xbox360Axis.LeftThumbY, MapStick(buffer[7], true));
+        controller.SetAxisValue(Xbox360Axis.RightThumbX, MapStick(buffer[9], false));
+        controller.SetAxisValue(Xbox360Axis.RightThumbY, MapStick(buffer[11], true));
+
+        controller.SetSliderValue(Xbox360Slider.LeftTrigger, buffer[13]);
+        controller.SetSliderValue(Xbox360Slider.RightTrigger, buffer[12]);
+        controller.SubmitReport();
+    }
+
+    private static short MapStick(byte value, bool invert)
+    {
+        double mapped = ((value / 255.0) * 2 - 1) * 32767;
+        return (short)(invert ? -mapped : mapped);
     }
 }
