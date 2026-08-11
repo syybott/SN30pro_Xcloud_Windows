@@ -2,9 +2,11 @@ using HidSharp;
 using Nefarius.ViGEm.Client;
 using Nefarius.ViGEm.Client.Targets;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
+using System.Runtime.Versioning;
 
 namespace HidToViGEm;
 
+[SupportedOSPlatform("windows")]
 internal static class Program
 {
     private const int VendorId = 0x2DC8;
@@ -24,17 +26,42 @@ internal static class Program
         Console.WriteLine("SN30 Pro XCloud to Virtual Xbox 360 controller");
         Console.WriteLine($"Monitoring for up to {MaximumControllers} controllers. Press Ctrl+C to exit.");
 
+        HidHideCliManager? hidHideManager = null;
+        if (HidHideCliManager.TryCreate(out hidHideManager, out string hidHideDiagnostic))
+        {
+            Console.WriteLine(hidHideDiagnostic);
+            string? applicationPath = Environment.ProcessPath;
+            if (applicationPath is not null)
+            {
+                await hidHideManager!.PrepareApplicationAsync(applicationPath, shutdown.Token);
+            }
+        }
+        else
+        {
+            Console.WriteLine(hidHideDiagnostic);
+        }
+
+        using (hidHideManager)
+        {
+            await RunManagerAsync(hidHideManager, shutdown.Token);
+        }
+    }
+
+    private static async Task RunManagerAsync(
+        IHidHideManager? hidHideManager,
+        CancellationToken shutdownToken)
+    {
         var workers = new Dictionary<string, ControllerWorker>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
-            while (!shutdown.IsCancellationRequested)
+            while (!shutdownToken.IsCancellationRequested)
             {
-                await ReconcileControllersAsync(workers, shutdown.Token);
-                await Task.Delay(ScanInterval, shutdown.Token);
+                await ReconcileControllersAsync(workers, hidHideManager, shutdownToken);
+                await Task.Delay(ScanInterval, shutdownToken);
             }
         }
-        catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
         {
             // Normal Ctrl+C shutdown.
         }
@@ -46,6 +73,7 @@ internal static class Program
 
     private static async Task ReconcileControllersAsync(
         Dictionary<string, ControllerWorker> workers,
+        IHidHideManager? hidHideManager,
         CancellationToken shutdownToken)
     {
         var devices = DeviceList.Local.GetHidDevices(VendorId, ProductId)
@@ -72,7 +100,7 @@ internal static class Program
 
             int displayNumber = Enumerable.Range(1, MaximumControllers)
                 .First(number => workers.Values.All(worker => worker.DisplayNumber != number));
-            var worker = new ControllerWorker(device, displayNumber, shutdownToken);
+            var worker = new ControllerWorker(device, displayNumber, hidHideManager, shutdownToken);
             workers.Add(device.DevicePath, worker);
             worker.Start();
         }
@@ -82,13 +110,19 @@ internal static class Program
     {
         private readonly HidDevice _device;
         private readonly int _displayNumber;
+        private readonly IHidHideManager? _hidHideManager;
         private readonly CancellationTokenSource _stop;
         private Task _runTask = Task.CompletedTask;
 
-        public ControllerWorker(HidDevice device, int displayNumber, CancellationToken shutdownToken)
+        public ControllerWorker(
+            HidDevice device,
+            int displayNumber,
+            IHidHideManager? hidHideManager,
+            CancellationToken shutdownToken)
         {
             _device = device;
             _displayNumber = displayNumber;
+            _hidHideManager = hidHideManager;
             _stop = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
         }
 
@@ -133,6 +167,19 @@ internal static class Program
                 controller.Connect();
 
                 Console.WriteLine($"Controller {_displayNumber} connected: {_device.DevicePath}");
+
+                if (_hidHideManager is not null)
+                {
+                    bool hidden = await _hidHideManager.HideDeviceAsync(
+                        _device.DevicePath,
+                        cancellationToken);
+
+                    if (!hidden)
+                    {
+                        Console.WriteLine(
+                            $"Controller {_displayNumber} is active, but its physical input may still be visible.");
+                    }
+                }
 
                 try
                 {
