@@ -14,13 +14,14 @@ The physical controller operates as an Android or DInput HID device. The virtual
 
 * Supports up to four physical controllers
 * Creates one independent virtual Xbox 360 controller for each physical controller
-* Detects supported controllers connected after the application starts
+* Remains running when no controller is connected and detects supported controllers when they connect
 * Removes the matching virtual controller when a physical controller disconnects
-* Keeps controller failures isolated from each other
-* Supports buttons, triggers, D Pad, D Pad diagonals, and both analog sticks
 * Supports USB and Bluetooth connections
-* Remains running when no supported controllers are connected
 * Configures HidHide automatically for each supported physical controller
+* Runs silently in the Windows notification area
+* Shows the connected controller count in the right click menu
+* Supports optional automatic startup with Windows
+* Writes a rotating application log under local application data
 
 ## Supported controller
 
@@ -33,39 +34,50 @@ This project currently targets the 8BitDo SN30 Pro for Xbox Cloud Gaming on Andr
 
 ## Requirements
 
-| Component | Purpose |
-| --- | --- |
-| Windows 10 or Windows 11 x64 | Operating system |
-| ViGEmBus | Creates the virtual Xbox 360 controllers |
-| HidHide | Prevents games from receiving duplicate input from the physical controllers |
-| .NET 8 SDK | Required only when building the application from source |
+Install both required drivers before running the application:
 
-Install ViGEmBus from [Nefarius](https://vigem.org/Downloads/)
-
-Install HidHide from the [HidHide releases page](https://github.com/nefarius/HidHide/releases)
+* Download and install [ViGEmBus](https://github.com/nefarius/ViGEmBus)
+* Download and install [HidHide](https://github.com/nefarius/HidHide/releases)
 
 ## Download and use
 
 1. Download `SN30pro_Xcloud_Windows.zip` from the [Releases page](https://github.com/syybott/SN30pro_Xcloud_Windows/releases)
-2. Extract the downloaded file
+2. Extract the downloaded file to a permanent location
 3. Connect one or more supported controllers through USB or Bluetooth
 4. Run `SN30pro_Xcloud_Windows.exe`
-5. Leave the application running while using the controllers
-6. Press Ctrl+C to close the application and disconnect its virtual controllers
+5. Find the controller icon in the Windows notification area
+6. Right click the icon to confirm the connected controller count
 
-The release executable is self contained and does not require the .NET runtime. The application also remains open when started without a controller and detects supported controllers when they connect
+The icon may appear under the hidden notification icons menu
 
-## HidHide setup
+Do not move or rename the executable after enabling Start with Windows. Windows startup uses the full executable location
 
-Install HidHide before running the application. No manual HidHide configuration is required
+## Tray menu
 
-When `SN30pro_Xcloud_Windows.exe` starts, it automatically:
+Right click the notification area icon to access:
 
-* Adds itself to the HidHide Applications list
-* Adds each connected supported physical controller to the HidHide Devices list
-* Enables device hiding after the matching virtual Xbox 360 controller starts
+* Connected controller count
+* Start with Windows
+* Open log
+* Exit
 
-Existing HidHide application and device entries are preserved. Games should see the virtual Xbox 360 controllers while the original Android or DInput controllers remain hidden
+Use Exit to close the application and disconnect all virtual Xbox 360 controllers
+
+The application log is stored at:
+
+`%LocalAppData%\SN30 Pro XCloud Windows\Logs\SN30pro_Xcloud_Windows.log`
+
+## Portable updates
+
+To update the application while preserving Windows startup and HidHide access:
+
+1. Right click the notification area icon
+2. Select Exit
+3. Download and extract the new release
+4. Replace the existing `SN30pro_Xcloud_Windows.exe` at the same location
+5. Start the application again
+
+If the executable is moved to another folder, launch it from the new location and enable Start with Windows again
 
 ## Build from source
 
