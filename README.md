@@ -1,92 +1,94 @@
-🕹️ SN30pro Xcloud Windows
-Description
+# SN30 Pro XCloud Windows
 
-SN30pro_Xcloud_Windows is a lightweight Windows utility that converts an 8BitDo SN30 Pro for Android controller into a virtual Xbox 360 controller recognized by Windows and cloud gaming services (like Xbox Cloud Gaming).
+This repository is a maintained fork of the original [SN30 Pro XCloud Windows project](https://github.com/Volanaro/SN30pro-Xcloud_Windows) created by [Volanaro](https://github.com/Volanaro)
 
-It uses the ViGEmBus driver to emulate an Xbox 360 controller and HidHide to hide the original 8BitDo device, preventing double inputs.
+The original controller translation and input mapping were created by Volanaro. This fork is maintained by [syybott](https://github.com/syybott) and expands the project with multiple controller support, connection monitoring, and other Windows controller management improvements
 
-Perfect for games or services that only support Xbox controllers.
+## Purpose
 
-✨ Features
+SN30 Pro XCloud Windows converts input from the 8BitDo SN30 Pro for Xbox Cloud Gaming on Android into a virtual Xbox 360 controller on Windows
 
-Converts your 8BitDo SN30 Pro (Android Mode) into a Virtual Xbox 360 Controller.
+The physical controller operates as an Android or DInput HID device. The virtual controller created through ViGEmBus is recognized by games and services that expect XInput
 
-Automatically maps all buttons, triggers, D-Pad, and both analog sticks.
+## Current features
 
-Works seamlessly with Game Pass / Xbox Cloud Gaming / Steam / Epic Games / etc.
+* Supports up to four physical controllers
+* Creates one independent virtual Xbox 360 controller for each physical controller
+* Detects supported controllers connected after the application starts
+* Removes the matching virtual controller when a physical controller disconnects
+* Keeps controller failures isolated from each other
+* Supports buttons, triggers, D Pad, D Pad diagonals, and both analog sticks
+* Supports USB and Bluetooth connections
+* Remains running when no supported controllers are connected
 
-Removes input conflicts by hiding the original controller via HidHide.
+## Supported controller
 
-Zero configuration once set up — plug and play.
+This project currently targets the 8BitDo SN30 Pro for Xbox Cloud Gaming on Android
 
-🧩 Requirements
-Component	Description
-8BitDo SN30 Pro (Android mode)	Must be connected via USB or Bluetooth
-Windows 10/11 (x64)	Tested on both
-.NET 8 Runtime	Required for the app to run
-ViGEmBus Driver	Enables virtual Xbox controller
-HidHide	Hides the real 8BitDo controller
-⚙️ Installation Steps
-1️⃣ Install ViGEmBus
+| Identifier | Value |
+| --- | --- |
+| Vendor ID | `0x2DC8` |
+| Product ID | `0x2101` |
 
-Download and install:
-🔗 https://vigem.org/downloads/
+## Requirements
 
-2️⃣ Install HidHide
+| Component | Purpose |
+| --- | --- |
+| Windows 10 or Windows 11 x64 | Operating system |
+| ViGEmBus | Creates the virtual Xbox 360 controllers |
+| HidHide | Prevents games from receiving duplicate input from the physical controllers |
+| .NET 8 SDK | Required only when building the application from source |
 
-Download from:
-🔗 https://github.com/ViGEm/HidHide/releases
+Install ViGEmBus from [Nefarius](https://vigem.org/Downloads/)
 
-Once installed:
+Install HidHide from the [HidHide releases page](https://github.com/nefarius/HidHide/releases)
 
-Open HidHide Configuration Client (from Start Menu).
+## Build
 
-Go to the Devices tab and check the box next to
-“8BitDo SN30 Pro for Android” to hide it.
+1. Install the 64 bit .NET 8 SDK
+2. Download or clone this repository
+3. Double click `BUILD-EXE.cmd`
+4. Find the completed application and SHA 256 checksum in the `dist` folder
 
-Go to the Applications tab and click Add application.
-Select your SN30pro_Xcloud_Windows.exe
+The generated executable is self contained and does not require the .NET runtime on the computer where it will be used
 
-Make sure “Enable device hiding” is checked at the top.
+## HidHide setup
 
-This ensures only the virtual Xbox controller is visible to games.
+HidHide configuration is currently manual
 
-▶️ How to Use
+1. Open HidHide Configuration Client
+2. Add `SN30pro_Xcloud_Windows.exe` to the Applications list
+3. Select each physical 8BitDo SN30 Pro controller in the Devices list
+4. Enable device hiding
 
-Connect your 8BitDo SN30 Pro (Android mode) via USB or Bluetooth.
+The application must remain allowed through HidHide so it can read the physical controllers. Games should see the virtual Xbox 360 controllers while the original Android or DInput controllers remain hidden
 
-Run SN30pro_Xcloud_Windows.exe.
+## Use
 
-You’ll see:
+1. Connect one or more supported controllers through USB or Bluetooth
+2. Run `SN30pro_Xcloud_Windows.exe`
+3. Leave the application running while using the controllers
+4. Press Ctrl+C to close the application and disconnect its virtual controllers
 
-Sn30pro XCloud to Virtual Xbox360 controller : Made by Volanaro
-Please use HidHide to hide 8bitdo controller
-Press Ctrl+C to exit.
+The application also remains open when started without a controller and detects supported controllers when they connect
 
+## Developer information
 
-Once running, a Virtual Xbox 360 controller will appear in Windows.
+| Component | Technology |
+| --- | --- |
+| Language | C# and .NET 8 |
+| Physical controller input | HidSharp |
+| Virtual controller output | Nefarius ViGEm Client |
+| Virtual controller driver | ViGEmBus |
 
-Test in:
+## Credits
 
-Control Panel → Devices and Printers → Xbox 360 Controller → Game Controller Settings
+Original project, controller research, and input mapping by [Volanaro](https://github.com/Volanaro)
 
+Fork maintenance and additional development by [syybott](https://github.com/syybott)
 
-Enjoy full compatibility with Xbox Cloud Gaming and PC titles!
+## License
 
+The original project states:
 
-
-🧰 Developer Info
-
-Language: C# (.NET 8)
-
-HID Interface: HidSharp
-
-Virtual Gamepad: Nefarius.ViGEm.Client
-
-Compatible with: Windows 10/11
-
-Made by: Volanaro
-
-🏷️ License
-
-This project is open-source and free to use for personal or educational purposes.
+> This project is open-source and free to use for personal or educational purposes.
