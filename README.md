@@ -20,6 +20,7 @@ The physical controller operates as an Android or DInput HID device. The virtual
 * Supports buttons, triggers, D Pad, D Pad diagonals, and both analog sticks
 * Supports USB and Bluetooth connections
 * Remains running when no supported controllers are connected
+* Configures HidHide automatically for each supported physical controller
 
 ## Supported controller
 
@@ -43,7 +44,30 @@ Install ViGEmBus from [Nefarius](https://vigem.org/Downloads/)
 
 Install HidHide from the [HidHide releases page](https://github.com/nefarius/HidHide/releases)
 
-## Build
+## Download and use
+
+1. Download `SN30pro_Xcloud_Windows.zip` from the [Releases page](https://github.com/syybott/SN30pro_Xcloud_Windows/releases)
+2. Extract the downloaded file
+3. Connect one or more supported controllers through USB or Bluetooth
+4. Run `SN30pro_Xcloud_Windows.exe`
+5. Leave the application running while using the controllers
+6. Press Ctrl+C to close the application and disconnect its virtual controllers
+
+The release executable is self contained and does not require the .NET runtime. The application also remains open when started without a controller and detects supported controllers when they connect
+
+## HidHide setup
+
+Install HidHide before running the application. No manual HidHide configuration is required
+
+When `SN30pro_Xcloud_Windows.exe` starts, it automatically:
+
+* Adds itself to the HidHide Applications list
+* Adds each connected supported physical controller to the HidHide Devices list
+* Enables device hiding after the matching virtual Xbox 360 controller starts
+
+Existing HidHide application and device entries are preserved. Games should see the virtual Xbox 360 controllers while the original Android or DInput controllers remain hidden
+
+## Build from source
 
 1. Install the 64 bit .NET 8 SDK
 2. Download or clone this repository
@@ -51,26 +75,6 @@ Install HidHide from the [HidHide releases page](https://github.com/nefarius/Hid
 4. Find the completed application and SHA 256 checksum in the `dist` folder
 
 The generated executable is self contained and does not require the .NET runtime on the computer where it will be used
-
-## HidHide setup
-
-HidHide configuration is currently manual
-
-1. Open HidHide Configuration Client
-2. Add `SN30pro_Xcloud_Windows.exe` to the Applications list
-3. Select each physical 8BitDo SN30 Pro controller in the Devices list
-4. Enable device hiding
-
-The application must remain allowed through HidHide so it can read the physical controllers. Games should see the virtual Xbox 360 controllers while the original Android or DInput controllers remain hidden
-
-## Use
-
-1. Connect one or more supported controllers through USB or Bluetooth
-2. Run `SN30pro_Xcloud_Windows.exe`
-3. Leave the application running while using the controllers
-4. Press Ctrl+C to close the application and disconnect its virtual controllers
-
-The application also remains open when started without a controller and detects supported controllers when they connect
 
 ## Developer information
 
